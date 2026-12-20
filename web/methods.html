@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Methods &amp; Sources · 50 Hz Blackout Clock</title>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="mast"><div class="in"></div></header>
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow">Methodology &amp; Swing Equation</div>
+      <h1>Discrete rotational inertia physics</h1>
+      <p class="lede">Simplified single-bus swing equation modeled at <code>dt = 0.05 s</code> inspired by <code>GridAtlas/main/src/sim/frequencyBlackoutEngine.ts</code>.</p>
+    </section>
+
+    <div class="panel">
+      <div class="panel-h"><h2>Equations</h2></div>
+      <ul>
+        <li><code>E_kin = P_load · (1 − IBR) · H_sync + E_syncCond</code> (kinetic energy in GWs)</li>
+        <li><code>df/dt = (f₀ / (2 · E_kin)) · (−P_trip + P_BESS + P_gov + P_damp + P_shed)</code></li>
+        <li>BESS FFR responds with 0.25 s lag; conventional steam governors with 3.5 s lag.</li>
+      </ul>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h"><h2>Reproduce locally</h2></div>
+      <pre><code>node --test tests/model.test.mjs
+node scripts/results.mjs
+python3 scripts/qa_domain.py</code></pre>
+      <p class="note">Parent project: <a href="https://github.com/sanh2o/grid-atlas">GridAtlas</a> · License: MIT.</p>
+    </div>
+  </main>
+  <footer><div class="in"></div></footer>
+  <script type="module">
+    import { renderChrome } from './js/kit.js';
+    renderChrome({
+      brandMain: '50 Hz Clock',
+      brandSub: 'GridAtlas',
+      repo: 'https://github.com/sanh2o/grid-inertia-blackout-clock',
+      tabs: [['home', 'index.html', 'Grids'], ['calc', 'calculator.html', 'Calculator'], ['meth', 'methods.html', 'Methods & sources']],
+      active: 'meth',
+      footerHtml: '<span>GridAtlas swing-equation model</span><span>MIT License</span>',
+    });
+  </script>
+</body>
+</html>

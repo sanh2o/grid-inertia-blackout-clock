@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The 50 Hz Blackout Clock · Grid Inertia &amp; Frequency Collapse</title>
+  <meta name="description" content="Discrete swing-equation frequency simulator across six 50/60 Hz island and regional grids: renewable inverter share, RoCoF, frequency nadir, UFLS relays, synchronous condensers, and grid-forming BESS FFR.">
+  <meta property="og:title" content="The 50 Hz Blackout Clock · Grid Inertia &amp; Frequency Collapse">
+  <meta property="og:image" content="og-card.png">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="mast"><div class="in"></div></header>
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow">Electric Grids · Swing Equation · GridAtlas</div>
+      <h1>At 80% solar &amp; wind, one plant trip hits blackout relays in seconds</h1>
+      <p class="lede">Spinning coal, gas, and hydro turbines store physical momentum that buys grid operators seconds when a giant plant trips. Inverter-based solar and wind do not—unless backed by fast grid-forming batteries or synchronous condensers. Compare six 50 Hz and 60 Hz grids head-to-head.</p>
+    </section>
+
+    <div class="kpis" id="hero-kpis"></div>
+
+    <div class="panel">
+      <div class="panel-h">
+        <h2>Initial Rate of Change of Frequency (|RoCoF|, Hz/s) after reference trip</h2>
+        <span class="note">Smaller island grids move dramatically faster when turbines drop offline</span>
+      </div>
+      <div id="chart-rocof"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">
+        <h2>Frequency drop below nominal (Δf nadir, Hz)</h2>
+        <span class="note">Baseline renewable share &amp; existing BESS/condenser reserves</span>
+      </div>
+      <div id="chart-nadir"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h"><h2>Grid inertia ledger</h2><a class="note" href="calculator.html">Open live 15-second swing simulator →</a></div>
+      <div class="tw"><table id="tbl-grids"></table></div>
+    </div>
+
+    <div class="callout">
+      <b>Why milliseconds replace minutes:</b> Conventional steam governors take ~3.5 seconds to open valves fully. On an 85% inverter-based island grid, a single large trip can push frequency past under-frequency load-shedding relays in under 1.5 seconds—making 250 ms grid-forming BESS Fast Frequency Response (FFR) essential.
+    </div>
+  </main>
+  <footer><div class="in"></div></footer>
+  <script type="module">
+    import { COL, fmt, renderChrome, hBars, clear } from './js/kit.js';
+    import { simulateFrequency } from './js/model.js';
+
+    renderChrome({
+      brandMain: '50 Hz Clock',
+      brandSub: 'GridAtlas',
+      repo: 'https://github.com/sanh2o/grid-inertia-blackout-clock',
+      tabs: [['home', 'index.html', 'Grids'], ['calc', 'calculator.html', 'Calculator'], ['meth', 'methods.html', 'Methods & sources']],
+      active: 'home',
+      footerHtml: '<span>Data: GridAtlas swing-equation engine &amp; public island grid parameters</span><span><a href="methods.html">Methods &amp; sources</a></span>',
+    });
+
+    const data = await (await fetch('./data/grids.json')).json();
+    const evals = data.grids.map((g) => ({ g, r: simulateFrequency(g) }));
+    const fastest = [...evals].sort((a, b) => Math.abs(b.r.initialRocof) - Math.abs(a.r.initialRocof))[0];
+    const ej85 = simulateFrequency(data.grids.find((g) => g.id === 'east-japan-50'), { renewablePct: 85, bessFfrMw: 0, syncCondGws: 0 });
+
+    document.getElementById('hero-kpis').innerHTML = `
+      <div class="kpi"><span class="k">Fastest baseline RoCoF</span><b>${fmt.n(Math.abs(fastest.r.initialRocof), 2)} Hz/s</b><span class="s">${fastest.g.name.split(' (')[0]}</span></div>
+      <div class="kpi"><span class="k">East Japan @85% IBR</span><b>${ej85.uflsTimeSec != null ? `${fmt.n(ej85.uflsTimeSec, 1)} s` : '—'}</b><span class="s">Time to UFLS (49.2 Hz, 0 BESS)</span></div>
+      <div class="kpi"><span class="k">Grids audited</span><b>${data.grids.length}</b><span class="s">50 Hz &amp; 60 Hz interconnections</span></div>
+      <div class="kpi"><span class="k">All-India kinetic mass</span><b>${fmt.n(evals.find((x) => x.g.id === 'india-sync-50').r.eKinGws, 0)} GWs</b><span class="s">Cushions large single trips</span></div>
+    `;
+
+    hBars(clear(document.getElementById('chart-rocof')), [...evals].sort((a, b) => Math.abs(b.r.initialRocof) - Math.abs(a.r.initialRocof))
+      .map(({ g, r }) => [g.name.replace(' (High Solar)', '').replace(' (Islanded)', ''), Math.abs(r.initialRocof), Math.abs(r.initialRocof) > 0.35 ? COL.terra : COL.teal,
+        `<b>${g.name}</b><br>Load: ${fmt.n(g.load_mw)} MW · Trip: ${fmt.n(g.trip_mw)} MW<br>Inertia: ${fmt.n(r.eKinGws, 1)} GWs · Nadir: ${fmt.n(r.nadirHz, 2)} Hz`]),
+      { W: 640, left: 190, unit: (v) => `${fmt.n(v, 2)} Hz/s` });
+
+    hBars(clear(document.getElementById('chart-nadir')), [...evals].sort((a, b) => b.r.nadirDropHz - a.r.nadirDropHz)
+      .map(({ g, r }) => [g.name.replace(' (High Solar)', '').replace(' (Islanded)', ''), r.nadirDropHz, r.nadirDropHz > 0.8 ? COL.terra : COL.indigo]),
+      { W: 640, left: 190, unit: (v) => `−${fmt.n(v, 2)} Hz` });
+
+    document.getElementById('tbl-grids').innerHTML = `<thead><tr>
+      <th>Grid</th><th class="num">f₀</th><th class="num">Load / Trip (MW)</th><th class="num">IBR %</th><th class="num">E_kin (GWs)</th><th class="num">RoCoF</th><th class="num">Nadir</th>
+    </tr></thead><tbody>${evals.map(({ g, r }) => `<tr>
+      <td><a href="calculator.html?id=${g.id}"><b>${g.name}</b></a></td>
+      <td class="num">${g.f0_hz} Hz</td>
+      <td class="num">${fmt.n(g.load_mw)} / ${fmt.n(g.trip_mw)}</td>
+      <td class="num">${g.renewable_pct}%</td>
+      <td class="num">${fmt.n(r.eKinGws, 1)}</td>
+      <td class="num">${fmt.n(r.initialRocof, 2)} Hz/s</td>
+      <td class="num">${fmt.n(r.nadirHz, 2)} Hz</td>
+    </tr>`).join('')}</tbody>`;
+  </script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Live 15s Swing Simulator · 50 Hz Blackout Clock</title>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="mast"><div class="in"></div></header>
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow">Interactive 15-Second Swing-Equation Simulator</div>
+      <h1>Sweep inverter share, trip size &amp; grid-forming BESS</h1>
+      <p class="lede">Watch frequency fall in real time after a generator trip—and see how much fast battery response or synchronous condenser inertia keeps relays from tripping.</p>
+    </section>
+
+    <div class="controls">
+      <label class="ctl">Grid archetype
+        <select id="sel-grid"></select>
+      </label>
+      <label class="ctl">Renewable inverter share (%): <b id="lbl-ren"></b>
+        <input id="rng-ren" type="range" min="0" max="95" step="5" value="68">
+      </label>
+      <label class="ctl">Tripped plant (MW): <b id="lbl-trip"></b>
+        <input id="rng-trip" type="range" min="0" max="3500" step="100" value="2200">
+      </label>
+      <label class="ctl">Grid-forming BESS FFR (MW): <b id="lbl-bess"></b>
+        <input id="rng-bess" type="range" min="0" max="2500" step="100" value="600">
+      </label>
+      <label class="ctl">Sync condensers (GWs): <b id="lbl-sc"></b>
+        <input id="rng-sc" type="range" min="0" max="100" step="5" value="12">
+      </label>
+    </div>
+
+    <div class="kpis" id="calc-kpis"></div>
+
+    <div class="panel">
+      <div class="panel-h">
+        <h2>15-second frequency trace after trip (Hz)</h2>
+        <span class="note">Solid teal = selected BESS/condensers · Dashed terracotta = zero BESS counterfactual</span>
+      </div>
+      <div id="chart-freq"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">
+        <h2>Frequency nadir drop (Hz) across mitigation options</h2>
+        <span class="note">Lower bar = shallower frequency dip</span>
+      </div>
+      <div id="chart-cmp"></div>
+    </div>
+
+    <div class="callout" id="grid-note"></div>
+  </main>
+  <footer><div class="in"></div></footer>
+  <script type="module">
+    import { COL, fmt, renderChrome, svg, text, scale, hBars, clear } from './js/kit.js';
+    import { simulateFrequency } from './js/model.js';
+
+    renderChrome({
+      brandMain: '50 Hz Clock',
+      brandSub: 'GridAtlas',
+      repo: 'https://github.com/sanh2o/grid-inertia-blackout-clock',
+      tabs: [['home', 'index.html', 'Grids'], ['calc', 'calculator.html', 'Calculator'], ['meth', 'methods.html', 'Methods & sources']],
+      active: 'calc',
+      footerHtml: '<span>Data: GridAtlas swing-equation engine</span><span><a href="methods.html">Methods &amp; sources</a></span>',
+    });
+
+    const data = await (await fetch('./data/grids.json')).json();
+    const selG = document.getElementById('sel-grid');
+    data.grids.forEach((g) => {
+      const o = document.createElement('option');
+      o.value = g.id;
+      o.textContent = `${g.name} (${g.f0_hz} Hz)`;
+      selG.appendChild(o);
+    });
+    const rRen = document.getElementById('rng-ren');
+    const rTrip = document.getElementById('rng-trip');
+    const rBess = document.getElementById('rng-bess');
+    const rSc = document.getElementById('rng-sc');
+
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('id') && data.grids.some((g) => g.id === qs.get('id'))) selG.value = qs.get('id');
+
+    selG.addEventListener('change', () => {
+      const g = data.grids.find((x) => x.id === selG.value);
+      if (g) { rRen.value = g.renewable_pct; rTrip.value = Math.min(3500, g.trip_mw); rBess.value = Math.min(2500, g.bess_ffr_mw); rSc.value = Math.min(100, g.sync_cond_gws); render(); }
+    });
+
+    function render() {
+      const g = data.grids.find((x) => x.id === selG.value) || data.grids[0];
+      const params = { renewablePct: +rRen.value, tripMw: +rTrip.value, bessFfrMw: +rBess.value, syncCondGws: +rSc.value };
+      document.getElementById('lbl-ren').textContent = `${params.renewablePct}%`;
+      document.getElementById('lbl-trip').textContent = `${fmt.n(params.tripMw)} MW`;
+      document.getElementById('lbl-bess').textContent = `${fmt.n(params.bessFfrMw)} MW`;
+      document.getElementById('lbl-sc').textContent = `${params.syncCondGws} GWs`;
+      history.replaceState(null, '', `?${new URLSearchParams({ id: g.id, ren: params.renewablePct, bess: params.bessFfrMw }).toString()}`);
+
+      const r = simulateFrequency(g, params);
+      const rNo = simulateFrequency(g, { ...params, bessFfrMw: 0, syncCondGws: 0 });
+      const rStrong = simulateFrequency(g, { ...params, bessFfrMw: Math.max(params.bessFfrMw, params.tripMw * 0.8), syncCondGws: Math.max(params.syncCondGws, 30) });
+
+      document.getElementById('calc-kpis').innerHTML = `
+        <div class="kpi"><span class="k">Frequency nadir</span><b>${fmt.n(r.nadirHz, 2)} Hz</b><span class="s">Drop −${fmt.n(r.nadirDropHz, 2)} Hz @ ${fmt.n(r.nadirSec, 1)} s</span></div>
+        <div class="kpi"><span class="k">Initial RoCoF</span><b>${fmt.n(r.initialRocof, 2)} Hz/s</b><span class="s">Kinetic energy: ${fmt.n(r.eKinGws, 1)} GWs</span></div>
+        <div class="kpi"><span class="k">UFLS relay hit</span><b>${r.uflsTimeSec != null ? `${fmt.n(r.uflsTimeSec, 1)} s` : 'None'}</b><span class="s">${r.shedMw > 0 ? `${fmt.n(r.shedMw)} MW shed` : 'Zero load shed'}</span></div>
+        <div class="kpi"><span class="k">Grid status</span><b>${r.survived ? 'Survived' : 'Blackout'}</b><span class="s">Floor: ${r.blackoutHz.toFixed(1)} Hz</span></div>
+      `;
+
+      const fh = clear(document.getElementById('chart-freq'));
+      const W = 680, H = 225, L = 56, R = 24, T = 18, B = 32;
+      const fs = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' }, fh);
+      const yMin = r.blackoutHz - 0.6, yMax = r.f0 + 0.2;
+      const sx = scale(0, 15, L, W - R);
+      const sy = scale(yMin, yMax, H - B, T);
+      [r.f0, r.uflsHz, r.blackoutHz].forEach((v, i) => {
+        svg('line', { x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: i === 0 ? COL.line : i === 1 ? COL.ochre : COL.terra, 'stroke-dasharray': i > 0 ? '4 4' : null }, fs);
+        text(fs, L - 8, sy(v) + 4, v.toFixed(1), { 'text-anchor': 'end', class: 'lbl' });
+      });
+      svg('polyline', { fill: 'none', stroke: COL.terra, 'stroke-width': 1.8, 'stroke-dasharray': '5 4', points: rNo.trace.map((p) => `${sx(p.t)},${sy(Math.max(yMin, p.f))}`).join(' ') }, fs);
+      svg('polyline', { fill: 'none', stroke: COL.teal, 'stroke-width': 2.6, points: r.trace.map((p) => `${sx(p.t)},${sy(Math.max(yMin, p.f))}`).join(' ') }, fs);
+      [0, 3, 6, 9, 12, 15].forEach((t) => text(fs, sx(t), H - 10, `${t} s`, { 'text-anchor': 'middle', class: 'lbl' }));
+
+      hBars(clear(document.getElementById('chart-cmp')), [
+        ['No BESS / no condensers', rNo.nadirDropHz, COL.terra],
+        ['Current sliders', r.nadirDropHz, COL.teal],
+        ['High FFR + 30 GWs condensers', rStrong.nadirDropHz, COL.sage],
+      ], { W: 640, left: 210, unit: (v) => `−${fmt.n(v, 2)} Hz` });
+
+      document.getElementById('grid-note').innerHTML = `<b>${g.name} (${g.region}):</b> ${g.note}`;
+    }
+
+    [rRen, rTrip, rBess, rSc].forEach((el) => el.addEventListener('input', render));
+    render();
+  </script>
+</body>
+</html>

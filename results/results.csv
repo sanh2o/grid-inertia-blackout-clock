@@ -1,0 +1,7 @@
+id,grid,f0_hz,load_mw,trip_mw,ren_pct,e_kin_gws,rocof_hz_s,nadir_hz,nadir_drop_hz,survived
+east-japan-50,"East Japan 50 Hz (High Solar)",50,45000,2200,68,72.5,-0.759,49.187,0.813,true
+west-japan-60,"West Japan 60 Hz",60,62000,2400,45,171.7,-0.419,59.159,0.841,true
+ireland-50,"Ireland / EirGrid 50 Hz",50,6200,500,75,12.0,-1.044,49.644,0.356,true
+south-australia-50,"South Australia 50 Hz (Islanded)",50,2400,350,85,17.4,-0.504,49.295,0.705,true
+ercot-60,"Texas ERCOT 60 Hz",60,74000,2800,58,142.8,-0.588,59.372,0.628,true
+india-sync-50,"All-India Synchronous 50 Hz",50,215000,3200,48,524.3,-0.153,49.690,0.310,true
